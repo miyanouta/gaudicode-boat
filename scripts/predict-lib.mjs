@@ -13,6 +13,12 @@
 // 級別ボーナス: A1 +0.9 / A2 +0.45 / B1 0 / B2 -0.45
 // 枠番ボーナス: 1号艇 +1.1 / 2号艇 +0.35 / 3号艇 +0.1 / 4号艇 0 /
 // 5号艇 -0.1 / 6号艇 -0.25
+// 艇番（コース）較正 (2026-12-06): 上記へ艇番勾配
+// 0.30×[+2.5,+1.5,+0.5,-0.5,-1.5,-2.5] を別途加算する。
+// 合計は 1号艇 +1.85 / 2号艇 +0.8 / 3号艇 +0.25 / 4号艇 -0.15 /
+// 5号艇 -0.55 / 6号艇 -1.0。凍結3,426レースで朝版は全6プランの的中が改善し、
+// 回収も三連単・勝負の横ばい(-0.01pt)を除いて改善。展示版も三連複・鉄板の
+// 的中-0.14ptを除く全項目が改善。後半検証では朝・展示とも全6プランが両方改善。
 //
 //
 // 合成スコア = 事前スコア + (−z(展示タイム)) × 2.0
@@ -35,6 +41,7 @@ return values.map((v) => (sd > 1e-9? (v - mean) / sd: 0));
 
 const CLASS_BONUS = { A1: 0.9, A2: 0.45, B1: 0, B2: -0.45};
 const FRAME_BONUS = { 1: 1.1, 2: 0.35, 3: 0.1, 4: 0, 5: -0.1, 6: -0.25};
+const COURSE_CALIBRATION = { 1: 0.75, 2: 0.45, 3: 0.15, 4: -0.15, 5: -0.45, 6: -0.75};
 
 // 事前スコアを各艇の score にセットする (v1 と同一計算)
 export function scoreRacers(racers) {
@@ -45,8 +52,9 @@ const zLocRaw = zscores(racers.map((r) => r.winRateLocal));
 racers.forEach((r, i) => {
 const noLocal = r.winRateLocal === 0 && (r.winRateLocal2 === 0 || r.winRateLocal2 == null);
 const zLoc = noLocal? 0: zLocRaw[i];
-r.score = Math.round((2.2 * zAll[i] + 1.6 * zMot[i] + 1.2 * zLoc + 0.8 * zBoat[i]
+const baseScore = Math.round((2.2 * zAll[i] + 1.6 * zMot[i] + 1.2 * zLoc + 0.8 * zBoat[i]
 + (CLASS_BONUS[r.class]?? 0) + (FRAME_BONUS[r.num]?? 0)) * 100) / 100;
+r.score = Math.round((baseScore + (COURSE_CALIBRATION[r.num]?? 0)) * 100) / 100;
 });
 }
 
