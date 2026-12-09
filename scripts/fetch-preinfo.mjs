@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { rebuildWithTenji } from './predict-lib.mjs';
 import { applyBoatGensen } from './odds-lib.mjs';
+import { dayFileExists, loadDayFull, saveDaySeparated } from './separate-lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
@@ -122,18 +123,13 @@ async function main() {
   const venueArg = (args.find((a) => a.startsWith('--venue=')) || '').split('=')[1] || null;
   const now = jstNow();
   const date = dateArg || now.date;
-  const file = path.join(ROOT, 'data', `${date}.json`);
-  if (!fs.existsSync(file)) { console.log(`data/${date}.json が無いのでスキップ`); return; }
-  const day = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!dayFileExists(ROOT, date)) { console.log(`data/${date}.json が無いのでスキップ`); return; }
+  const day = loadDayFull(ROOT, date);
   const hd = date.replace(/-/g, '');
   const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
   let fetched = 0, stored = 0, skipped = 0, failed = 0, rebuilt = 0;
   // 途中保存: ステップがタイムアウトで切られても、処理済みの展示を失わない (2026-11-21)
-  const saveDay = () => {
-    const tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(day, null, 1));
-    fs.renameSync(tmp, file);
-  };
+  const saveDay = () => saveDaySeparated(day, ROOT, 1);
 
   // 展示反映の再構築: 結果が無く、発走前で、まだ展示未反映のレースだけ。
   // 発走済み・結果ありのレースには絶対に触らない (的中判定の記録を守る)。

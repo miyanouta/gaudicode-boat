@@ -23,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { fetchRaceOdds } from './odds-lib.mjs';
+import { dayFileExists, loadDayFull, saveDaySeparated } from './separate-lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
@@ -138,9 +139,8 @@ async function main() {
   const args = process.argv.slice(2);
   const dateStr = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a)) || jstToday();
   const venueFilter = (args.find((a) => a.startsWith('--venue=')) || '').split('=')[1] || null;
-  const dataPath = path.join(ROOT, 'data', `${dateStr}.json`);
-  if (!fs.existsSync(dataPath)) throw new Error(`data/${dateStr}.json がありません。先に出走表を取得してください。`);
-  const data = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+  if (!dayFileExists(ROOT, dateStr)) throw new Error(`data/${dateStr}.json がありません。先に出走表を取得してください。`);
+  const data = loadDayFull(ROOT, dateStr);
   const hd = dateStr.replace(/-/g, '');
 
   // 取得対象の振り分け: 記録済み・未発走は最初から除外する
@@ -194,7 +194,7 @@ async function main() {
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, tasks.length) }, () => worker()));
 
   data.resultsUpdatedAt = new Date().toISOString();
-  fs.writeFileSync(dataPath, JSON.stringify(data, null, 2), 'utf8');
+  saveDaySeparated(data, ROOT, 2);
   console.log(`[done] 結果を記録: ${updated}レース / 既記録: ${already} / 未確定: ${pending} / 失敗: ${failed}`);
 }
 

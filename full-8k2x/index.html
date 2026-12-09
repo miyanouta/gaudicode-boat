@@ -249,13 +249,84 @@ function setupLiveRefresh(dateStr){
 let resultsTimer = null;
 let ensurePollingFor = null;
 
+// 無料/有料データ分離 (2026-12-10以降): 全データは暗号化して公開し、
+// 購入者の合言葉でブラウザ内復号する。合言葉はBOOTH購入者ファイル
+// 「合言葉.txt」に記載。一度入力すればこの端末に保存される。
+const SEPARATION_FROM = '2026-12-10';
+function b64ToBytes(b64){
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function decryptEnvelope(env, passphrase){
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt:b64ToBytes(env.salt), iterations:env.iter || 210000, hash:'SHA-256' },
+    baseKey, { name:'AES-GCM', length:256 }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name:'AES-GCM', iv:b64ToBytes(env.iv) }, key, b64ToBytes(env.ct));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+let passOverlayOpen = false;
+function askPassphrase(errMsg){
+  return new Promise((resolve)=>{
+    if(passOverlayOpen) return;
+    passOverlayOpen = true;
+    const wrap = document.createElement('div');
+    wrap.id = 'passOverlay';
+    wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:999;display:flex;align-items:center;justify-content:center;padding:16px';
+    wrap.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:480px;width:100%;padding:22px 20px;color:#222">' +
+      '<div style="font-size:18px;font-weight:800;margin-bottom:8px">🔑 合言葉を入力してください</div>' +
+      '<div style="font-size:14px;line-height:1.8">2026年12月10日分から、購入者ページは合言葉で開く形になりました。<br>合言葉はBOOTHの購入者ファイル<b>「合言葉.txt」</b>に書いてあります（BOOTHの購入履歴から再ダウンロードできます）。<br>一度入力すれば、この端末では次回から自動で開きます。</div>' +
+      (errMsg ? '<div style="color:#b30000;font-weight:700;margin-top:8px">' + errMsg + '</div>' : '') +
+      '<input id="passInput" type="password" autocomplete="off" placeholder="合言葉" style="width:100%;box-sizing:border-box;margin-top:12px;padding:11px 12px;font-size:16px;border:2px solid #bbb;border-radius:8px">' +
+      '<button id="passSubmit" style="width:100%;margin-top:10px;background:#2255cc;color:#fff;border:none;border-radius:8px;padding:12px;font-size:15px;font-weight:700;cursor:pointer">予想を開く</button>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    const input = document.getElementById('passInput');
+    input.focus();
+    const submit = ()=>{
+      const v = input.value.trim();
+      if(!v) return;
+      try{ localStorage.setItem('gaudiBoatPass', v); }catch(_){}
+      wrap.remove();
+      passOverlayOpen = false;
+      resolve(v);
+    };
+    document.getElementById('passSubmit').onclick = submit;
+    input.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') submit(); });
+  });
+}
+async function fetchDayData(dateStr, bust){
+  const q = bust ? ('?ts=' + Date.now()) : '';
+  if(dateStr < SEPARATION_FROM){
+    const res = await fetch('../data/'+dateStr+'.json'+q, {cache:'no-store'});
+    if(!res.ok) throw new Error('not found');
+    return await res.json();
+  }
+  const res = await fetch('../data-enc/'+dateStr+'.json'+q, {cache:'no-store'});
+  if(!res.ok) throw new Error('not found');
+  const env = await res.json();
+  let pass = null;
+  try{ pass = localStorage.getItem('gaudiBoatPass'); }catch(_){}
+  if(pass){
+    try{ return await decryptEnvelope(env, pass); }
+    catch(_){ try{ localStorage.removeItem('gaudiBoatPass'); }catch(__){} pass = null; }
+  }
+  let err = '';
+  while(true){
+    pass = await askPassphrase(err);
+    try{ return await decryptEnvelope(env, pass); }
+    catch(_){ err = '合言葉が違うようです。BOOTHの「合言葉.txt」を確認して、もう一度入力してください。'; try{ localStorage.removeItem('gaudiBoatPass'); }catch(__){} }
+  }
+}
+
 async function load(dateStr, keepSelection){
   $('metaLine').textContent = 'データを読み込んでいます…';
   if(!keepSelection){ $('venueList').innerHTML=''; $('raceList').innerHTML=''; $('content').innerHTML=''; }
   try{
-    const res = await fetch('../data/'+dateStr+'.json', {cache:'no-store'});
-    if(!res.ok) throw new Error('not found');
-    state.data = await res.json();
+    state.data = await fetchDayData(dateStr, false);
     if(!keepSelection){
       state.venueIdx = 0; state.raceIdx = 0;
       // 別タブから戻って再読み込みされても、元のレース位置に戻る
@@ -360,9 +431,7 @@ async function refreshResultsStatic(dateStr, silent){
   // 朝の出走表が新しくなっただけでも反応する)
   const sig = (d) => d ? ((d.resultsUpdatedAt || '') + '|' + (d.generatedAt || '') + '|' + (d.oddsUpdatedAt || '')) : null;
   const before = sig(state.data);
-  const res = await fetch('../data/'+dateStr+'.json?ts='+Date.now(), {cache:'no-store'});
-  if(!res.ok) throw new Error('not found');
-  const fresh = await res.json();
+  const fresh = await fetchDayData(dateStr, true);
   const after = sig(fresh);
   const stampSrc = fresh ? (fresh.resultsUpdatedAt || fresh.generatedAt || null) : null;
   const stamp = stampSrc ? new Date(stampSrc).toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'}) : null;

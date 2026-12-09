@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fetchRaceOdds, applyBoatGensen } from './odds-lib.mjs';
+import { dayFileExists, loadDayFull, saveDaySeparated } from './separate-lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
@@ -67,9 +68,8 @@ async function main() {
   const venueFilter = (args.find((a) => a.startsWith('--venue=')) || '').split('=')[1] || null;
   const all = args.includes('--all');
   const finalMode = args.includes('--final');
-  const dataPath = path.join(ROOT, 'data', `${dateStr}.json`);
-  if (!fs.existsSync(dataPath)) throw new Error(`data/${dateStr}.json がありません。先に出走表を取得してください。`);
-  const data = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+  if (!dayFileExists(ROOT, dateStr)) throw new Error(`data/${dateStr}.json がありません。先に出走表を取得してください。`);
+  const data = loadDayFull(ROOT, dateStr);
   const hd = dateStr.replace(/-/g, '');
 
   const now = jstNow();
@@ -122,7 +122,7 @@ async function main() {
 
   if (updated > 0 || gensenApplied > 0) {
     data.oddsUpdatedAt = new Date().toISOString();
-    fs.writeFileSync(dataPath, JSON.stringify(data, null, 2), 'utf8');
+    saveDaySeparated(data, ROOT, 2);
   }
   console.log(`[done] オッズを記録: ${updated}レース / 厳選適用: ${gensenApplied}レース / 表なし: ${empty} / 失敗: ${failed} / 対象外: ${skipped}`);
 }

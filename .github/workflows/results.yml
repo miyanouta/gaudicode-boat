@@ -30,6 +30,9 @@ jobs:
   results:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      BOAT_SEPARATE_SAVE: "1"
+      BOAT_BUYER_PASSPHRASE: ${{ secrets.BOAT_BUYER_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,7 +55,7 @@ jobs:
           git config user.email "bot@example.com"
           pushed=0
           for attempt in 1 2 3; do
-            git add data/
+            git add data/ data-enc/
             if git diff --cached --quiet; then pushed=1; break; fi
             git commit -m "data: 結果を自動更新"
             if git push; then pushed=1; break; fi
@@ -86,7 +89,7 @@ jobs:
           git config user.email "bot@example.com"
           pushed=0
           for attempt in 1 2 3; do
-            git add data/
+            git add data/ data-enc/
             if git diff --cached --quiet; then pushed=1; break; fi
             git commit -m "data: オッズを自動更新"
             if git push; then pushed=1; break; fi
@@ -120,7 +123,7 @@ jobs:
           git config user.email "bot@example.com"
           pushed=0
           for attempt in 1 2 3; do
-            git add data/
+            git add data/ data-enc/
             if git diff --cached --quiet; then pushed=1; break; fi
             git commit -m "data: 直前情報を自動更新"
             if git push; then pushed=1; break; fi
