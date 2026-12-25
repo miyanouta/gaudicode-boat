@@ -261,7 +261,9 @@ async function fetchDayData(dateStr, bust){
   return await res.json();
 }
 
-async function load(dateStr, keepSelection){
+async function load(dateStr, keepSelection, fallbackLeft){
+  // 今日分が無い日 (自動実行停止中など) は、直近のデータがある日まで遡って表示する
+  if(fallbackLeft == null) fallbackLeft = 0;
   $('metaLine').textContent = 'データを読み込んでいます…';
   if(!keepSelection){ $('venueList').innerHTML=''; $('raceList').innerHTML=''; $('content').innerHTML=''; }
   try{
@@ -289,6 +291,14 @@ async function load(dateStr, keepSelection){
   }catch(e){
     state.data = null;
     if(resultsTimer){ clearInterval(resultsTimer); resultsTimer = null; }
+    if(fallbackLeft > 0){
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() - 1);
+      const prev = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+      $('dateInput').value = prev;
+      load(prev, false, fallbackLeft - 1);
+      return;
+    }
     ensureData(dateStr);
   }
 }
@@ -776,9 +786,9 @@ async function fetchData(){
 $('fetchBtn').addEventListener('click', fetchData);
 $('resultsBtn').addEventListener('click', ()=>updateResults($('dateInput').value || todayStr(), false));
 $('dateInput').addEventListener('change', e=>{ if(e.target.value) load(e.target.value); });
-$('todayBtn').addEventListener('click', ()=>{ const t=todayStr(); $('dateInput').value=t; load(t); });
+$('todayBtn').addEventListener('click', ()=>{ const t=todayStr(); $('dateInput').value=t; load(t, false, 14); });
 $('dateInput').value = todayStr();
-load(todayStr());
+load(todayStr(), false, 14);
 </script>
 </body>
 </html>
