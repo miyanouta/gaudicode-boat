@@ -470,7 +470,7 @@ function renderVenues(){
     }
   }
   const act = el.querySelector('.venue.active');
-  if(act) act.scrollIntoView({ block: 'center' });
+  if(act && act.scrollIntoView) act.scrollIntoView({ block: 'center' });
 }
 
 // 無料表示の制限 (2026-11-17以降のデータが対象): その日の全場を通じて発走順の最初の3レースだけ予想を表示し、
